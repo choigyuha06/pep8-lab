@@ -54,13 +54,18 @@ for(const [id,name,height] of panels){
  b.onclick=()=>{select.value=id==='editor'?(document.querySelector('[data-view].active')?.dataset.view||'code'):id==='io'?(document.querySelector('[data-io].active')?.dataset.io==='terminal'?'terminal':'input'):id;refresh();dialog.showModal();};
  const grip=document.createElement('div');grip.className='panel-resizer';grip.tabIndex=0;grip.setAttribute('role','separator');grip.setAttribute('aria-orientation','horizontal');grip.setAttribute('aria-label',name+' 높이 조절');grip.title='위아래로 드래그 · 방향키로 조절 · 두 번 클릭하면 초기화';grip.setAttribute('aria-valuemin','120');grip.setAttribute('aria-valuemax','2000');grips.push([grip,p]);p.append(grip);
  const sibling=dir=>{let n=p[dir];while(n&&!n.classList.contains('pane'))n=n[dir];return n;};
- // Fixed layout: a grip trades height with every pane below it, scaled to keep their proportions, so the column total never changes.
- // The bottom pane's grip instead grows the page past the window (it scrolls); shrinking removes that extra first, then trades with the pane above.
+ // Fixed layout: a grip trades height with every pane below it, scaled to keep their proportions.
+ // Once those panes are at their minimum (or there are none, for the bottom pane), growing lengthens the page past the window so it scrolls;
+ // shrinking removes that extra length first, then trades again (the bottom pane trades with the pane above).
  const snapshot=()=>{for(const q of p.parentElement.querySelectorAll(':scope>.pane')){const k=paneId(q);if(k)settings.heights[k]=q.getBoundingClientRect().height-chrome(q);}};
- const trade=(h,others)=>{const a=p.getBoundingClientRect().height,hs=others.map(n=>n.getBoundingClientRect().height),b=hs.reduce((x,y)=>x+y,0),na=clamp(h,80,a+b-b*80/Math.min(...hs)),k=(a+b-na)/b;snapshot();settings.heights[id]=na-chrome(p);others.forEach((n,j)=>settings.heights[paneId(n)]=hs[j]*k-chrome(n));applyLayout();};
+ const limit=others=>{const hs=others.map(n=>n.getBoundingClientRect().height),b=hs.reduce((x,y)=>x+y,0);return p.getBoundingClientRect().height+b-b*80/Math.min(...hs);};
+ const trade=(h,others)=>{const a=p.getBoundingClientRect().height,hs=others.map(n=>n.getBoundingClientRect().height),b=hs.reduce((x,y)=>x+y,0),na=clamp(h,80,limit(others)),k=(a+b-na)/b;snapshot();settings.heights[id]=na-chrome(p);others.forEach((n,j)=>settings.heights[paneId(n)]=hs[j]*k-chrome(n));applyLayout();};
  const belowAll=()=>{const r=[];let n=p;while((n=n.nextElementSibling))if(n.classList.contains('pane'))r.push(n);return r;};
  const resize=h=>{if(fixed.matches){const below=sibling('nextElementSibling'),above=sibling('previousElementSibling');
-   if(below)trade(h,belowAll());else if(above){const a=p.getBoundingClientRect().height,extra=Number(settings.extra)||0,use=Math.max(h-a,-extra);snapshot();settings.extra=extra+use;settings.heights[id]=a+use-chrome(p);applyLayout();if(h-a<use)trade(h-a-use+p.getBoundingClientRect().height,[above]);}}
+   const others=below?belowAll():above?[above]:[];if(!others.length)return;
+   const cur=()=>p.getBoundingClientRect().height,lengthen=d=>{snapshot();settings.extra=(Number(settings.extra)||0)+d;settings.heights[id]=cur()+d-chrome(p);applyLayout();};
+   if(h>cur()){const max=below?Math.max(cur(),limit(others)):cur();if(below&&max>cur())trade(Math.min(h,max),others);if(h>max)lengthen(h-max);}
+   else{const use=Math.max(h-cur(),-(Number(settings.extra)||0));if(use<0)lengthen(use);const rest=h-cur();if(rest<0)trade(cur()+rest,others);}}
   else{settings.heights[id]=clamp(h,120,2000);p.style.height=settings.heights[id]+'px';}grip.setAttribute('aria-valuenow',Math.round(p.getBoundingClientRect().height));};
  drag(grip,'y',()=>p.getBoundingClientRect().height,(h,dy)=>resize(h+dy),save);
  grip.onkeydown=e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();resize(p.getBoundingClientRect().height+(e.key==='ArrowDown'?20:-20));save();}};
