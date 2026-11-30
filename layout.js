@@ -26,7 +26,8 @@ const paneId=el=>panels.find(([id])=>el.classList.contains(id+'-pane'))?.[0];
 function applyLayout(){
  const c=Array.isArray(settings.columns)&&settings.columns.length===3?settings.columns:[1.8,1,.88];
  c.forEach((n,i)=>root.style.setProperty('--column-'+i,`${clamp(Number(n)||1,.2,8)}fr`));
- document.documentElement.style.setProperty('--extra',(fixed.matches?clamp(Number(settings.extra)||0,0,4000):0)+'px'); // height added below the window by the bottom grips
+ const extra=fixed.matches?clamp(Number(settings.extra)||0,0,4000):0; // height added below the window by the bottom grips
+ document.documentElement.style.setProperty('--extra',extra+'px');document.documentElement.classList.toggle('grown',extra>0);
  // Wide screens: the page is fixed to the window and stored heights act as flex ratios within each column.
  for(const [id,,height] of panels){const p=document.querySelector('.'+id+'-pane'),h=Number(settings.heights[id])||height;if(fixed.matches){p.style.height='';p.style.flex=`${clamp(h,40,4000)} 1 0px`;}else{p.style.flex='';p.style.height=clamp(h,120,2000)+'px';}}
  for(const [g,p] of grips)g.setAttribute('aria-valuenow',Math.round(p.getBoundingClientRect().height));
