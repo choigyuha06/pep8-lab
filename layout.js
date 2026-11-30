@@ -33,17 +33,28 @@ function applyLayout(){
  for(const [g,p] of grips)g.setAttribute('aria-valuenow',Math.round(p.getBoundingClientRect().height));
  for(const h of document.querySelectorAll('.column-resizer'))h.setAttribute('aria-valuenow',Math.round(h.previousElementSibling.getBoundingClientRect().width));
 }
-function drag(handle,axis,getValue,update,done){
- handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const start=axis==='x'?e.clientX:e.clientY,value=getValue();handle.setPointerCapture(e.pointerId);handle.classList.add('dragging');
- // Vertical drags auto-scroll while the pointer sits at the bottom edge (the footer or below), so a panel can keep growing past the window.
- // Only scrolling done here counts toward the drag; the browser clamping the scroll when the page shrinks must not feed back into it.
- let last=start,scrolled=0,timer=0;
+const TOP=24; // px from the top of the window that scrolls up while dragging
+// Column grips use the pointer travel (update). Panel grips instead pass follow(y), which puts the grip under the pointer's current position:
+// the page scroll can change under the drag (auto-scroll, or the browser clamping it when the page gets shorter), so accumulated travel would drift.
+// While a panel grip is held at the bottom edge (footer or below) the page grows and scrolls down.
+function drag(handle,axis,getValue,update,done,follow,grow){
+ handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const start=axis==='x'?e.clientX:e.clientY,value=getValue?.();handle.setPointerCapture(e.pointerId);handle.classList.add('dragging');
+ let last=start,timer=0;
  const edge=()=>innerHeight-(document.querySelector('footer')?.offsetHeight||0)-8;
- const tick=()=>{timer=0;if(last<edge())return;const step=clamp(Math.round((last-edge())/3),4,30),before=scrollY;
-   update(value,last-start+scrolled+step);scrollBy(0,step);const moved=scrollY-before;if(moved<step)update(value,last-start+scrolled+moved);scrolled+=moved;
-   if(moved>0)timer=requestAnimationFrame(tick);};
+ // While the page is scrolled, the grip cannot rise above floor(): the top edge, or the point where the page end would leave the window bottom.
+ // A pointer above it parks the grip there and the page scrolls back up step by step (faster the farther the pointer is), shrinking the panel.
+ const floor=()=>{if(scrollY<=0)return -Infinity;const r=handle.getBoundingClientRect(),below=document.documentElement.scrollHeight-scrollY-innerHeight;return Math.max(TOP,r.top+r.height/2-below);};
+ const near=()=>last>=edge()||last<floor();
+ const target=()=>Math.max(last,floor());
+ const tick=()=>{timer=0;const before=scrollY,f=floor();
+   if(last>=edge()){const step=clamp(Math.round((last-edge())/3),4,30),grown=grow(step);if(grown>0)scrollBy(0,grown);}
+   else if(last<f)scrollBy(0,-clamp(Math.round((f-last)/3),4,30));
+   else return;
+   follow(target());if(scrollY!==before)timer=requestAnimationFrame(tick);};
  // A missed pointerup (focus loss, screenshot tools) must not leave the drag running, or plain hovering would keep resizing.
- const move=ev=>{if(!(ev.buttons&1))return end();if(axis==='x')return update(value,ev.clientX-start);last=ev.clientY;update(value,last-start+scrolled);if(!timer&&last>=edge())timer=requestAnimationFrame(tick);};
+ const move=ev=>{if(!(ev.buttons&1))return end();
+   if(!follow)return update(value,(axis==='x'?ev.clientX:ev.clientY)-start);
+   last=ev.clientY;follow(target());if(!timer&&near())timer=requestAnimationFrame(tick);};
  const end=()=>{cancelAnimationFrame(timer);timer=0;handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);handle.removeEventListener('lostpointercapture',end);handle.classList.remove('dragging');done();};
  handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);handle.addEventListener('lostpointercapture',end);
  });
@@ -74,7 +85,9 @@ for(const [id,name,height] of panels){
    if(h>cur()){const max=below?Math.max(cur(),limit(others)):cur();if(below&&max>cur())trade(Math.min(h,max),others);if(h>max)lengthen(h-max);}
    else{const use=Math.max(h-cur(),-(Number(settings.extra)||0));if(use<0)lengthen(use);const rest=h-cur();if(rest<0)trade(cur()+rest,others);}}
   else{settings.heights[id]=clamp(h,120,2000);p.style.height=settings.heights[id]+'px';}grip.setAttribute('aria-valuenow',Math.round(p.getBoundingClientRect().height));};
- drag(grip,'y',()=>p.getBoundingClientRect().height,(h,dy)=>resize(h+dy),save);
+ // Repeats because a shorter page can clamp the scroll and leave the grip short of the pointer; each pass closes the remaining gap.
+ const follow=y=>{for(let i=0;i<4;i++){const r=grip.getBoundingClientRect(),d=y-(r.top+r.height/2);if(Math.abs(d)<.5)break;resize(p.getBoundingClientRect().height+d);}};
+ drag(grip,'y',null,null,save,follow,step=>{const a=p.getBoundingClientRect().height;resize(a+step);return p.getBoundingClientRect().height-a;});
  grip.onkeydown=e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();resize(p.getBoundingClientRect().height+(e.key==='ArrowDown'?20:-20));save();}};
  grip.ondblclick=()=>{resize(height);save();};
 }
