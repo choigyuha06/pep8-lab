@@ -26,6 +26,7 @@ const paneId=el=>panels.find(([id])=>el.classList.contains(id+'-pane'))?.[0];
 function applyLayout(){
  const c=Array.isArray(settings.columns)&&settings.columns.length===3?settings.columns:[1.8,1,.88];
  c.forEach((n,i)=>root.style.setProperty('--column-'+i,`${clamp(Number(n)||1,.2,8)}fr`));
+ document.documentElement.style.setProperty('--extra',(fixed.matches?clamp(Number(settings.extra)||0,0,4000):0)+'px'); // height added below the window by the bottom grips
  // Wide screens: the page is fixed to the window and stored heights act as flex ratios within each column.
  for(const [id,,height] of panels){const p=document.querySelector('.'+id+'-pane'),h=Number(settings.heights[id])||height;if(fixed.matches){p.style.height='';p.style.flex=`${clamp(h,40,4000)} 1 0px`;}else{p.style.flex='';p.style.height=clamp(h,120,2000)+'px';}}
  for(const [g,p] of grips)g.setAttribute('aria-valuenow',Math.round(p.getBoundingClientRect().height));
@@ -50,9 +51,14 @@ for(const [id,name,height] of panels){
  const head=p.querySelector('.pane-head');if(id==='cpu'){const body=document.createElement('div');body.className='cpu-body';for(const child of [...p.children])if(child!==head)body.append(child);p.append(body);}const b=document.createElement('button');b.className='font-settings';b.textContent='Aa';b.title=name+' 글자 크기';b.setAttribute('aria-label',b.title);head.append(b);
  b.onclick=()=>{select.value=id==='editor'?(document.querySelector('[data-view].active')?.dataset.view||'code'):id==='io'?(document.querySelector('[data-io].active')?.dataset.io==='terminal'?'terminal':'input'):id;refresh();dialog.showModal();};
  const grip=document.createElement('div');grip.className='panel-resizer';grip.tabIndex=0;grip.setAttribute('role','separator');grip.setAttribute('aria-orientation','horizontal');grip.setAttribute('aria-label',name+' 높이 조절');grip.title='위아래로 드래그 · 방향키로 조절 · 두 번 클릭하면 초기화';grip.setAttribute('aria-valuemin','120');grip.setAttribute('aria-valuemax','2000');grips.push([grip,p]);p.append(grip);
- const sibling=dir=>{let n=p[dir];while(n&&!n.classList.contains('pane'))n=n[dir];return n;};const nextPane=()=>sibling('nextElementSibling')||sibling('previousElementSibling');
- // Fixed layout: a grip trades height with the pane below it (the bottom pane trades with the one above), so the column total never changes.
- const resize=h=>{if(fixed.matches){const n=nextPane();if(!n)return;const a=p.getBoundingClientRect().height,b=n.getBoundingClientRect().height,na=clamp(h,80,a+b-80);for(const q of p.parentElement.querySelectorAll(':scope>.pane')){const k=paneId(q);if(k)settings.heights[k]=q.getBoundingClientRect().height-chrome(q);}settings.heights[id]=na-chrome(p);settings.heights[paneId(n)]=a+b-na-chrome(n);applyLayout();}else{settings.heights[id]=clamp(h,120,2000);p.style.height=settings.heights[id]+'px';}grip.setAttribute('aria-valuenow',Math.round(p.getBoundingClientRect().height));};
+ const sibling=dir=>{let n=p[dir];while(n&&!n.classList.contains('pane'))n=n[dir];return n;};
+ // Fixed layout: a grip trades height with the pane below it, so the column total never changes.
+ // The bottom pane's grip instead grows the page past the window (it scrolls); shrinking removes that extra first, then trades with the pane above.
+ const snapshot=()=>{for(const q of p.parentElement.querySelectorAll(':scope>.pane')){const k=paneId(q);if(k)settings.heights[k]=q.getBoundingClientRect().height-chrome(q);}};
+ const trade=(h,n)=>{const a=p.getBoundingClientRect().height,b=n.getBoundingClientRect().height,na=clamp(h,80,a+b-80);snapshot();settings.heights[id]=na-chrome(p);settings.heights[paneId(n)]=a+b-na-chrome(n);applyLayout();};
+ const resize=h=>{if(fixed.matches){const below=sibling('nextElementSibling'),above=sibling('previousElementSibling');
+   if(below)trade(h,below);else if(above){const a=p.getBoundingClientRect().height,extra=Number(settings.extra)||0,use=Math.max(h-a,-extra);snapshot();settings.extra=extra+use;settings.heights[id]=a+use-chrome(p);applyLayout();if(h-a<use)trade(h-a-use+p.getBoundingClientRect().height,above);}}
+  else{settings.heights[id]=clamp(h,120,2000);p.style.height=settings.heights[id]+'px';}grip.setAttribute('aria-valuenow',Math.round(p.getBoundingClientRect().height));};
  drag(grip,'y',()=>p.getBoundingClientRect().height,(h,dy)=>resize(h+dy),save);
  grip.onkeydown=e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();resize(p.getBoundingClientRect().height+(e.key==='ArrowDown'?20:-20));save();}};
  grip.ondblclick=()=>{resize(height);save();};
