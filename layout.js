@@ -35,9 +35,16 @@ function applyLayout(){
 }
 function drag(handle,axis,getValue,update,done){
  handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const start=axis==='x'?e.clientX:e.clientY,value=getValue();handle.setPointerCapture(e.pointerId);handle.classList.add('dragging');
+ // Vertical drags auto-scroll while the pointer sits at the bottom edge (the footer or below), so a panel can keep growing past the window.
+ // Only scrolling done here counts toward the drag; the browser clamping the scroll when the page shrinks must not feed back into it.
+ let last=start,scrolled=0,timer=0;
+ const edge=()=>innerHeight-(document.querySelector('footer')?.offsetHeight||0)-8;
+ const tick=()=>{timer=0;if(last<edge())return;const step=clamp(Math.round((last-edge())/3),4,30),before=scrollY;
+   update(value,last-start+scrolled+step);scrollBy(0,step);const moved=scrollY-before;if(moved<step)update(value,last-start+scrolled+moved);scrolled+=moved;
+   if(moved>0)timer=requestAnimationFrame(tick);};
  // A missed pointerup (focus loss, screenshot tools) must not leave the drag running, or plain hovering would keep resizing.
- const move=ev=>{if(!(ev.buttons&1))return end();update(value,(axis==='x'?ev.clientX:ev.clientY)-start);};
- const end=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);handle.removeEventListener('lostpointercapture',end);handle.classList.remove('dragging');done();};
+ const move=ev=>{if(!(ev.buttons&1))return end();if(axis==='x')return update(value,ev.clientX-start);last=ev.clientY;update(value,last-start+scrolled);if(!timer&&last>=edge())timer=requestAnimationFrame(tick);};
+ const end=()=>{cancelAnimationFrame(timer);timer=0;handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);handle.removeEventListener('lostpointercapture',end);handle.classList.remove('dragging');done();};
  handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);handle.addEventListener('lostpointercapture',end);
  });
 }
