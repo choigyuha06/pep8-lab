@@ -69,7 +69,8 @@ const columns=[document.querySelector('.left-column'),document.querySelector('.m
 for(let i=0;i<2;i++){
  const h=document.createElement('div');h.className='column-resizer col-'+i;h.tabIndex=0;h.setAttribute('role','separator');h.setAttribute('aria-orientation','vertical');h.setAttribute('aria-label',i===0?'Code 열 너비 조절':'CPU 열 너비 조절');h.title='좌우로 드래그 · 방향키로 조절';h.setAttribute('aria-valuemin','240');columns[i].after(h);
  const sizes=()=>columns.map(c=>c.getBoundingClientRect().width);
- const resize=(values,dx)=>{const s=[...values];const a=root.classList.contains('no-cpu')?0:i,b=i+1;const available=s[a]+s[b],first=clamp(s[a]+dx,240,available-240);s[a]=first;s[b]=available-first;const cols=Array.isArray(settings.columns)&&settings.columns.length===3?[...settings.columns]:[1.8,1,.88];cols[a]=s[a]/300;cols[b]=s[b]/300;settings.columns=cols;applyLayout();h.setAttribute('aria-valuenow',Math.round(first));};
+ // Every visible column is stored in the same unit; mixing units would rescale the untouched column and make the edge jump.
+ const resize=(values,dx)=>{const s=[...values];const a=root.classList.contains('no-cpu')?0:i,b=i+1;const available=s[a]+s[b],first=clamp(s[a]+dx,240,available-240);s[a]=first;s[b]=available-first;const old=Array.isArray(settings.columns)&&settings.columns.length===3?settings.columns:[1.8,1,.88];settings.columns=s.map((w,j)=>w>0?w/300:old[j]);applyLayout();h.setAttribute('aria-valuenow',Math.round(first));};
  drag(h,'x',sizes,resize,save);h.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();resize(sizes(),e.key==='ArrowRight'?20:-20);save();}};
 }
 document.querySelector('[data-action="restoreLayout"]').addEventListener('click',()=>{settings={fonts:{},heights:{},columns:[1.8,1,.88]};applyLayout();applyFonts();save();});
