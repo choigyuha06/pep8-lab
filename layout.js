@@ -35,9 +35,10 @@ function applyLayout(){
 }
 function drag(handle,axis,getValue,update,done){
  handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const start=axis==='x'?e.clientX:e.clientY,value=getValue();handle.setPointerCapture(e.pointerId);handle.classList.add('dragging');
- const move=ev=>update(value,(axis==='x'?ev.clientX:ev.clientY)-start);
- const end=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);handle.classList.remove('dragging');done();};
- handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
+ // A missed pointerup (focus loss, screenshot tools) must not leave the drag running, or plain hovering would keep resizing.
+ const move=ev=>{if(!(ev.buttons&1))return end();update(value,(axis==='x'?ev.clientX:ev.clientY)-start);};
+ const end=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);handle.removeEventListener('lostpointercapture',end);handle.classList.remove('dragging');done();};
+ handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);handle.addEventListener('lostpointercapture',end);
  });
 }
 const dialog=document.createElement('dialog');dialog.className='appearance-dialog';dialog.setAttribute('aria-labelledby','appearanceTitle');dialog.innerHTML=`<form method="dialog"><button class="appearance-close" aria-label="설정 닫기">✕</button></form><h2 id="appearanceTitle">영역별 글자 크기</h2><label>영역 <select id="fontArea"></select></label><div class="font-adjust"><button type="button" id="fontMinus" aria-label="글자 작게">A−</button><input id="fontSize" type="number" min="8" max="28" aria-label="글자 크기"><span>px</span><button type="button" id="fontPlus" aria-label="글자 크게">A+</button></div><button id="fontReset" type="button">이 영역 기본 크기</button><p>각 영역에만 적용되며, 설정은 이 브라우저에 저장됩니다.</p>`;document.body.append(dialog);
