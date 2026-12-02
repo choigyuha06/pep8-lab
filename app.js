@@ -52,7 +52,12 @@ function closeMenus(){document.querySelectorAll('.menu[open]').forEach(d=>d.open
 function modal(title,content){$('modalTitle').textContent=title;$('modalContent').innerHTML=content;if(!$('modal').open)$('modal').showModal();}
 function error(e){$('error').textContent=e.message??String(e);$('error').hidden=false;render();}
 function safe(fn){try{$('error').hidden=true;fn();render();}catch(e){error(e);}}
-function saveFile(name,text,type='text/plain'){name=prompt('저장할 파일 이름',name)?.trim();if(!name)return null;const latin=!/[^\x00-\xff]/.test(text),u=URL.createObjectURL(new Blob([latin?Uint8Array.from(text,c=>c.charCodeAt(0)):text],{type:type+(latin?';charset=iso-8859-1':';charset=utf-8')})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast(name+' 저장');return name;}
+// Chrome · Edge: 저장 위치와 이름을 고르는 창. 다른 브라우저: 이름만 묻고 다운로드 폴더로. 확장자를 안 쓰면 붙여 줌.
+async function saveFile(name,text,type='text/plain'){const ext=name.match(/\.[^.]+$/)?.[0]??'',latin=!/[^\x00-\xff]/.test(text),blob=new Blob([latin?Uint8Array.from(text,c=>c.charCodeAt(0)):text],{type:type+(latin?';charset=iso-8859-1':';charset=utf-8')});
+ try{if(window.showSaveFilePicker){const h=await showSaveFilePicker({suggestedName:name,...ext&&{types:[{description:ext.slice(1)+' 파일',accept:{[type.split(';')[0]]:[ext]}}]}}),w=await h.createWritable();await w.write(blob);await w.close();name=h.name;}
+ else{name=prompt('저장할 파일 이름',name)?.trim();if(!name)return null;if(ext&&!/\.[^.]+$/.test(name))name+=ext;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}}
+ catch(e){if(e.name!=='AbortError')error(e);return null;}
+ toast(name+' 저장');return name;}
 function color(line){return line.replace(/;.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\.[A-Za-z]+|\b[A-Za-z_]\w*:?|\b(?:0x[\da-f]+|\d+)\b|[&<>]/gi,t=>{const cls=t[0]===';'?'comment':/^['"]/.test(t)?'literal':t[0]==='.'?'directive':t.endsWith(':')?'label':ops[t.toUpperCase()]?'op':/^\d/.test(t)?'literal':'';return cls?`<span class="${cls}">${esc(t)}</span>`:esc(t);});}
 function highlight(){const lines=$('editor').value.split('\n');$('highlight').innerHTML=lines.map(color).join('\n')+'\n';$('gutter').textContent=lines.map((_,i)=>i+1).join('\n');sync();}
 function sync(){$('highlight').scrollTop=$('editor').scrollTop;$('highlight').scrollLeft=$('editor').scrollLeft;$('gutter').scrollTop=$('editor').scrollTop;}
@@ -78,7 +83,7 @@ function bugReport(){const m=lab.machine;return ['[Pep/8 Lab 오류 제보]','�
 const actions={
   new(){const w=window.open(location.pathname+'?new=1','_blank');if(w)w.opener=null;else toast('새 창이 차단됐어요. 브라우저 주소창의 팝업 허용을 눌러 주세요.');},
   openSource(){openKind='source';$('fileInput').click();},openObject(){openKind='object';$('fileInput').click();},
-  saveSource(){const name=saveFile(filename,$('editor').value);if(!name)return;filename=name;$('filename').textContent=name;dirty=false;$('dirty').textContent='';persist();},saveObject(){saveFile(filename.replace(/\.[^.]+$/,'')+'.pepo',$('object').value);},saveListing(){if(!lab.listing)throw Error('먼저 Assemble을 실행해 주세요.');saveFile(filename.replace(/\.[^.]+$/,'')+'.pepl',lab.listing);},
+  async saveSource(){const name=await saveFile(filename,$('editor').value);if(!name)return;filename=name;$('filename').textContent=name;dirty=false;$('dirty').textContent='';persist();},saveObject(){saveFile(filename.replace(/\.[^.]+$/,'')+'.pepo',$('object').value);},saveListing(){if(!lab.listing)throw Error('먼저 Assemble을 실행해 주세요.');saveFile(filename.replace(/\.[^.]+$/,'')+'.pepl',lab.listing);},
   saveHistory(){const rows=['step,address,instruction,A,X,SP,PC,N,Z,V,C',...lab.machine.history.map(h=>[h.step,hex(h.addr),'"'+h.text+'"',hex(h.after.A),hex(h.after.X),hex(h.after.SP),hex(h.after.PC),+h.after.N,+h.after.Z,+h.after.V,+h.after.C].join(','))];saveFile('execution-trace.csv',rows.join('\n'),'text/csv;charset=utf-8');},
   undo(){flushUndo();if(undoStack.length<=1)return;redoStack.push(undoStack.pop());$('editor').value=undoStack.at(-1);changedSource();},redo(){flushUndo();if(!redoStack.length)return;const v=redoStack.pop();undoStack.push(v);$('editor').value=v;changedSource();},
   format(){if(!lab.program)throw Error('먼저 Assemble 하세요. Format은 마지막 Assemble 결과의 Listing으로 소스를 다시 씁니다.');if(lab.program.formatted)replaceSource(lab.program.formatted);},
